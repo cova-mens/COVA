@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>COVA | ملابس فاخرة</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { 
+            font-family: 'Arial', sans-serif; 
+            background: #000; 
+            color: #fff; 
+            min-height: 100vh; 
+        }
+        
+        /* Header */
+        .header {
+            background: linear-gradient(90deg, #000 0%, #d4af37 50%, #000 100%);
+            padding: 20px;
+            text-align: center;
+            box-shadow: 0 5px 20px rgba(212, 175, 55, 0.3);
+        }
+        .header h1 {
+            font-size: 3em;
+            color: #d4af37;
+            text-shadow: 0 0 20px rgba(212, 175, 55, 0.5);
+            margin-bottom: 10px;
+        }
+        
+        /* Admin Panel */
+        .admin-panel {
+            position: fixed;
+            top: 20px;
+            left: 20px;
+            background: rgba(0,0,0,0.9);
+            padding: 20px;
+            border-radius: 15px;
+            border: 2px solid #d4af37;
+            z-index: 1000;
+            display: none;
+            max-width: 400px;
+        }
+        .admin-toggle {
+            background: #d4af37;
+            color: #000;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 25px;
+            cursor: pointer;
+            font-weight: bold;
+            position: fixed;
+            top: 20px;
+            left: 20px;
+            z-index: 1001;
+        }
+        .admin-form input, .admin-form select, .admin-form textarea {
+            width: 100%;
+            padding: 10px;
+            margin: 10px 0;
+            border: 1px solid #d4af37;
+            border-radius: 10px;
+            background: #111;
+            color: #fff;
+        }
+        .admin-btn {
+            background: #d4af37;
+            color: #000;
+            border: none;
+            padding: 12px;
+            border-radius: 10px;
+            cursor: pointer;
+            font-weight: bold;
+            width: 100%;
+            margin-top: 10px;
+        }
+        
+        /* Products Grid */
+        .products-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(350px, 1fr));
+            gap: 30px;
+            max-width: 1400px;
+            margin: 80px auto 40px;
+            padding: 20px;
+        }
+        .product-card {
+            background: #111;
+            border-radius: 20px;
+            overflow: hidden;
+            border: 2px solid transparent;
+            transition: all 0.3s ease;
+            cursor: pointer;
+            position: relative;
+        }
+        .product-card:hover {
+            border-color: #d4af37;
+            transform: translateY(-10px);
+            box-shadow: 0 20px 40px rgba(212, 175, 55, 0.3);
+        }
+        .product-image {
+            width: 100%;
+            height: 350px;
+            background: linear-gradient(45deg, #333 0%, #555 100%);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 4em;
+            position: relative;
+        }
+        .product-info {
+            padding: 25px;
+        }
+        .product-name {
+            font-size: 1.5em;
+            font-weight: bold;
+            color: #fff;
+            margin-bottom: 15px;
+        }
+        .product-price {
+            font-size: 2em;
+            color: #d4af37;
+            font-weight: bold;
+            margin-bottom: 10px;
+        }
+        .old-price {
+            text-decoration: line-through;
+            color: #888;
+            font-size: 1.2em;
+            margin-bottom: 10px;
+        }
+        .sizes-available {
+            color: #ccc;
+            font-size: 1.1em;
+        }
+        
+        /* Product Details */
+        .product-details {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.95);
+            z-index: 2000;
+            padding: 20px;
+        }
+        .details-content {
+            max-width: 500px;
+            margin: 50px auto;
+            background: #111;
+            border-radius: 20px;
+            padding: 40px;
+            border: 3px solid #d4af37;
+            position: relative;
+        }
+        .close-details {
+            position: absolute;
+            top: 20px;
+            right: 25px;
+            font-size: 2.5em;
+            color: #d4af37;
+            cursor: pointer;
+        }
+        .details-image {
+            width: 100%;
+            height: 300px;
+            background: linear-gradient(135deg, #d4af37, #f1c40f);
+            border-radius: 15px;
+            margin-bottom: 25px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 4em;
+        }
+        .details-name { font-size: 2em; color: #fff; text-align: center; margin-bottom: 15px; }
+        .details-price { font-size: 2.5em; color: #d4af37; text-align: center; margin-bottom: 30px; }
+        .details-old-price { text-decoration: line-through; color: #888; font-size: 1.5em; text-align: center; margin-bottom: 20px; }
+        .size-buttons {
+            display: flex;
+            gap: 15px;
+            flex-wrap: wrap;
+            justify-content: center;
+            margin-bottom: 30px;
+        }
+        .size-btn {
+            padding: 15px 25px;
+            background: #333;
+            color: #fff;
+            border: 2px solid #555;
+            border-radius: 30px;
+            cursor: pointer;
+            transition: all 0.3s;
+            font-weight: bold;
+        }
+        .size-btn:hover, .size-btn.selected {
+            background: #d4af37;
+            color: #000;
+            border-color: #d4af37;
+        }
+        .order-btn {
+            width: 100%;
+            padding: 20px;
+            background: linear-gradient(45deg, #d4af37, #f1c40f);
+            color: #000;
+            border: none;
+            border-radius: 15px;
+            font-size: 1.5em;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+        .order-btn:hover {
+            transform: scale(1.05);
+            box-shadow: 0 10px 30px rgba(212, 175, 55, 0.5);
+        }
+        
+        @media (max-width: 768px) {
+            .products-grid { grid-template-columns: 1fr; margin-top: 120px; }
+            .header h1 { font-size: 2em; }
+            .admin-panel { left: 10px; right: 10px; max-width: none; }
+        }
+    </style>
+</head>
+<body>
+    <!-- Admin Toggle Button -->
+    <button class="admin-toggle" onclick="toggleAdmin()">🔧 لوحة التحكم</button>
+    
+    <!-- Admin Panel -->
+    <div class="admin-panel" id="adminPanel">
+        <h3>إضافة منتج جديد</h3>
+        <form id="adminForm">
+            <input type="text" id="productName" placeholder="اسم المنتج" required>
+            <input type="text" id="productPrice" placeholder="السعر الحالي (مثال: 250 جنيه)" required>
+            <input type="text" id="oldPrice" placeholder="السعر القديم (اختياري)">
+            <input type="file" id="productImage" accept="image/*">
+            <textarea id="sizes" placeholder="الأحجام (مفصولة بفاصلة): S,M,L,XL" required></textarea>
+            <button type="submit" class="admin-btn">إضافة المنتج</button>
+        </form>
+        <button class="admin-btn" onclick="clearStorage()" style="background:#e74c3c;margin-top:10px;">مسح كل المنتجات</button>
+    </div>
+
+    <!-- Header -->
+    <div class="header">
+        <h1>🖤 COVA</h1>
+        <p>ملابس فاخرة بجودة عالمية</p>
+    </div>
+
+    <!-- Products Grid -->
+    <div class="products-grid" id="productsGrid"></div>
+
+    <!-- Product Details Modal -->
+    <div class="product-details" id="productModal">
+        <div class="details-content">
+            <span class="close-details" onclick="closeModal()">&times;</span>
+            <div class="details-image" id="modalImage">👕</div>
+            <h2 class="details-name" id="modalName"></h2>
+            <div class="details-old-price" id="modalOldPrice" style="display:none;"></div>
+            <div class="details-price" id="modalPrice"></div>
+            <div class="size-buttons" id="modalSizes"></div>
+            <button class="order-btn" onclick="makeOrder()">اطلب الآن 📱</button>
+        </div>
+    </div>
+
+    <script>
+        let products = JSON.parse(localStorage.getItem('covaProducts')) || [];
+        let currentProduct = null;
+        let selectedSize = '';
+
+        // Load products
+        function loadProducts() {
+            const grid = document.getElementById('productsGrid');
+            grid.innerHTML = '';
+            products.forEach((product, index) => {
+                const card = document.createElement('div');
+                card.className = 'product-card';
+                card.onclick = () => openProductModal(product);
+                card.innerHTML = `
+                    <div class="product-image">${product.icon || '👕'}</div>
+                    <div class="product-info">
+                        <div class="product-name">${product.name}</div>
+                        ${product.oldPrice ? `<div class="old-price">${product.oldPrice}</div>` : ''}
+                        <div class="product-price">${product.price}</div>
+                        <div class="sizes-available">الأحجام المتاحة: ${product.sizes.join(', ')}</div>
+                    </div>
+                `;
+                grid.appendChild(card);
+            });
+        }
+
+        // Admin Functions
+        function toggleAdmin() {
+            const panel = document.getElementById('adminPanel');
+            panel.style.display = panel.style.display === 'block' ? 'none' : 'block';
+        }
+
+        document.getElementById('adminForm').addEventListener('submit', function(e) {
+            e.preventDefault();
+            
+            const name = document.getElementById('productName').value;
+            const price = document.getElementById('productPrice').value;
+            const oldPrice = document.getElementById('oldPrice').value;
+            const sizes = document.getElementById('sizes').value.split(',').map(s => s.trim());
+            const imageFile = document.getElementById('productImage').files[0];
+            
+            const newProduct = {
+                id: Date.now(),
+                name,
+                price,
+                oldPrice: oldPrice || null,
+                sizes,
+                icon: '👕' // Default icon
+            };
+            
+            // Handle image (for demo, using emoji)
+            if (imageFile) {
+                // In real app, upload to Imgur/CDN
+                newProduct.image = URL.createObjectURL(imageFile);
+            }
+            
+            products.push(newProduct);
+            localStorage.setItem('covaProducts', JSON.stringify(products));
+            loadProducts();
+            
+            // Reset form
+            this.reset();
+            alert('تم إضافة المنتج بنجاح! ✨');
+        });
+
+        function clearStorage() {
+            if (confirm('هل أنت متأكد؟ سيتم مسح كل المنتجات!')) {
+                products = [];
+                localStorage.removeItem('covaProducts');
+                loadProducts();
+            }
+        }
+
+        // Product Modal
+        function openProductModal(product) {
+            currentProduct = product;
+            selectedSize = '';
+            
+            document.getElementById('modalImage').textContent = product.icon || '👕';
+            document.getElementById('modalName').textContent = product.name;
+            document.getElementById('modalPrice').textContent = product.price;
+            
+            const oldPriceEl = document.getElementById('modalOldPrice');
+            if (product.oldPrice) {
+                oldPriceEl.textContent = product.oldPrice;
+                oldPriceEl.style.display = 'block';
+            } else {
+                oldPriceEl.style.display = 'none';
+            }
+            
+            const sizesContainer = document.getElementById('modalSizes');
+            sizesContainer.innerHTML = '';
+            product.sizes.forEach(size => {
+                const btn = document.createElement('button');
+                btn.className = 'size-btn';
+                btn.textContent = size;
+                btn.onclick = (e) => selectSize(e, size);
+                sizesContainer.appendChild(btn);
+            });
+            
+            document.getElementById('productModal').style.display = 'block';
+        }
+
+        function selectSize(event, size) {
+            selectedSize = size;
+            document.querySelectorAll('.size-btn').forEach(btn => btn.classList.remove('selected'));
+            event.target.classList.add('selected');
+        }
+
+        function closeModal() {
+            document.getElementById('productModal').style.display = 'none';
+        }
+
+        function makeOrder() {
+            if (!selectedSize) {
+                alert('يرجى اختيار المقاس!');
+                return;
+            }
+            
+            const message = `مرحباً! أريد طلب:\n\n📦 ${currentProduct.name}\n📏 المقاس: ${selectedSize}\n💰 السعر: ${currentProduct.price}${currentProduct.oldPrice ? `\n(كان: ${currentProduct.oldPrice})` : ''}\n\nشكراً COVA! 🖤✨`;
+            
+            window.open(`https://wa.me/201096694034?text=${encodeURIComponent(message)}`, '_blank');
+            closeModal();
+        }
+
+        // Event Listeners
+        document.getElementById('productModal').onclick = (e) => {
+            if (e.target.id === 'productModal') closeModal();
+        };
+
+        // Initial Load
+        loadProducts();
+    </script>
+</body>
+</html>
