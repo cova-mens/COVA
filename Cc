@@ -1,0 +1,260 @@
+const express = require('express');
+const sqlite3 = require('sqlite3').verbose();
+const cors = require('cors');
+const http = require('http');
+const socketIo = require('socket.io');
+const path = require('path');
+const fs = require('fs');
+
+const app = express();
+const server = http.createServer(app);
+const io = socketIo(server, { cors: { origin: "*" } });
+
+app.use(cors());
+app.use(express.json());
+app.use(express.static('public'));
+
+// إنشاء قاعدة البيانات
+const db = new sqlite3.Database('pos.db');
+
+// إنشاء الجداول
+db.serialize(() => {
+  db.run(`CREATE TABLE IF NOT EXISTS products (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT,
+    price REAL,
+    cost REAL,
+    stock INTEGER,
+    barcode TEXT
+  )`);
+  
+  db.run(`CREATE TABLE IF NOT EXISTS sales (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    date TEXT,
+    customer_name TEXT,
+    customer_phone TEXT,
+    total REAL,
+    cash_amount REAL,
+    discount REAL,
+    payment_method TEXT,
+    items TEXT
+  )`);
+});
+
+// بعض المنتجات الافتراضية
+if (db.get("SELECT COUNT(*) as count FROM products")?.count === 0) {
+  const defaultProducts = [
+    {name: 'موبايل سامسونج', price: 5000, cost: 4000, stock: 10, barcode: '12345'},
+    {name: 'لابتوب', price: 15000, cost: 12000, stock: 5, barcode: '12346'},
+    {name: 'سماعات', price: 800, cost: 600, stock: 20, barcode: '12347'}
+  ];
+  
+  defaultProducts.forEach(p => {
+    db.run(`INSERT INTO products (name, price, cost, stock, barcode) VALUES(?, ?, ?, ?, ?)`,
+      [p.name, p.price, p.cost, p.stock, p.barcode]);
+  });
+}
+
+// API Routes
+app.get('/api/products', (req, res) => {
+  db.all('SELECT * FROM products', (err, rows) => {
+    res.json(rows || []);
+  });
+});
+
+app.post('/api/products', (req, res) => {
+  const { name, price, cost, stock, barcode } = req.body;
+  db.run(`INSERT INTO products (name, price, cost, stock, barcode) VALUES(?, ?, ?, ?, ?)`,
+    [name, price, cost, stock, barcode],
+    function(err) {
+      io.emit('refresh');
+      res.json({ id: this.lastID });
+    }
+  );
+});
+
+app.post('/api/sales', (req, res) => {
+  const sale = req.body;
+  sale.date = new Date().toISOString();
+  db.run(`INSERT INTO sales (date, customer_name, customer_phone, total, cash_amount, discount, payment_method, items)
+          VALUES(?, ?, ?, ?, ?, ?, ?, ?)`,
+    [sale.date, sale.customer_name, sale.customer_phone, sale.total, sale.cash_amount, sale.discount, sale.payment_method, JSON.stringify(sale.items)],
+    function(err) {
+      io.emit('refresh');
+      res.json({ success: true });
+    }
+  );
+});
+
+app.get('/api/sales', (req, res) => {
+  db.all('SELECT * FROM sales ORDER BY date DESC LIMIT 50', (err, rows) => {
+    res.json(rows || []);
+  });
+});
+
+// HTML Page
+app.get('/', (req, res) => {
+  res.send(`
+<!DOCTYPE html>
+<html dir="rtl">
+<head>
+    <title>نظام المبيعات</title>
+    <script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <style>body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+const App = () => {
+  const [products, setProducts] = React.useState([]);
+  const [cart, setCart] = useState([]);
+  const [customer, setCustomer] = useState('');
+  const [phone, setPhone] = useState('');
+  const [cash, setCash] = useState(0);
+  const [discount, setDiscount] = useState(0);
+  const [method, setMethod] = useState('نقدي');
+  const socket = io();
+
+  React.useEffect(() => {
+    loadData();
+    socket.on('refresh', loadData);
+  }, []);
+
+  const loadData = async () => {
+    const prods = await (await fetch('/api/products')).json();
+    setProducts(prods);
+  };
+
+  const addToCart = (p) => {
+    const exist = cart.find(i => i.id === p.id);
+    if (exist) {
+      setCart(cart.map(i => i.id === p.id ? {...i, qty: i.qty + 1} : i));
+    } else {
+      setCart([...cart, {...p, qty: 1}]);
+    }
+  };
+
+  const total = () => cart.reduce((s, i) => s + (i.price * i.qty), 0) - discount;
+
+  const saveSale = async () => {
+    if (!cart.length) return;
+    await fetch('/api/sales', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        customer_name: customer,
+        customer_phone: phone,
+        total: total(),
+        cash_amount: cash,
+        discount,
+        payment_method: method,
+        items: cart
+      })
+    });
+    setCart([]);
+    alert('تم حفظ المبيع بنجاح!');
+  };
+
+  const printReceipt = () => {
+    const win = window.open('', '_blank');
+    win.document.write(\`
+<h1 style="text-align:center">فاتورة مبيعات</h1>
+<p>التاريخ: \${new Date().toLocaleString('ar-EG')}</p>
+<p>العميل: \${customer}</p>
+\${cart.map(i => \`<p>\${i.name} × \${i.qty} = \${i.price * i.qty} ج.م</p>\`).join('')}
+<hr>
+<b>المجموع: \${total()} ج.م</b>
+    \`);
+    win.print();
+  };
+
+  return (
+    <div className="p-4 max-w-6xl mx-auto min-h-screen bg-gradient-to-b from-blue-50 to-white">
+      <h1 className="text-3xl font-bold text-center text-blue-800 mb-8">🛒 نظام المبيعات</h1>
+      
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        {/* المنتجات */}
+        <div className="bg-white p-6 rounded-3xl shadow-xl">
+          <h2 className="text-2xl font-bold mb-6">المنتجات</h2>
+          <div className="grid grid-cols-2 gap-4 max-h-96 overflow-auto">
+            {products.map(p => (
+              <div key={p.id} className="p-4 bg-gray-50 rounded-xl hover:shadow-md cursor-pointer border hover:border-blue-300" onClick={() => addToCart(p)}>
+                <div className="font-bold text-lg">{p.name}</div>
+                <div className="text-2xl text-green-600 font-bold">{p.price} ج.م</div>
+                <div className="text-sm text-gray-500">المخزون: {p.stock}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* السلة */}
+        <div className="bg-white p-6 rounded-3xl shadow-xl">
+          <h2 className="text-2xl font-bold mb-6">السلة ({cart.length} عنصر)</h2>
+          
+          <div className="space-y-3 mb-6">
+            {cart.map((i, idx) => (
+              <div key={idx} className="flex justify-between items-center p-3 bg-gray-50 rounded-xl">
+                <div>
+                  <div className="font-bold">{i.name}</div>
+                  <div>{i.price} × {i.qty}</div>
+                </div>
+                <div className="flex items-center space-x-2 space-x-reverse">
+                  <button className="w-10 h-10 bg-red-500 text-white rounded-full" onClick={() => {
+                    const newCart = cart.map(x => x.id === i.id ? {...x, qty: x.qty-1} : x).filter(x => x.qty > 0);
+                    setCart(newCart);
+                  }}>-</button>
+                  <span className="text-xl font-bold w-12 text-center">{i.qty}</span>
+                  <button className="w-10 h-10 bg-green-500 text-white rounded-full" onClick={() => addToCart(i)}>+</button>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div className="space-y-3 mb-6 p-4 bg-blue-50 rounded-2xl">
+            <div className="flex justify-between text-lg font-bold">
+              <span>المجموع:</span>
+              <span className="text-green-600">{total().toFixed(2)} ج.م</span>
+            </div>
+            <input placeholder="اسم العميل" value={customer} onChange={e=>setCustomer(e.target.value)} className="w-full p-3 border rounded-xl" />
+            <input placeholder="رقم الهاتف" value={phone} onChange={e=>setPhone(e.target.value)} className="w-full p-3 border rounded-xl" />
+            <input type="number" placeholder="المدفوع" value={cash} onChange={e=>setCash(parseFloat(e.target.value)||0)} className="w-full p-3 border rounded-xl" />
+            <input type="number" placeholder="خصم" value={discount} onChange={e=>setDiscount(parseFloat(e.target.value)||0)} className="w-full p-3 border rounded-xl" />
+          </div>
+
+          <select value={method} onChange={e=>setMethod(e.target.value)} className="w-full p-3 border rounded-xl mb-4">
+            <option>نقدي</option>
+            <option>بطاقة</option>
+            <option>تقسيط</option>
+          </select>
+
+          <button onClick={saveSale} className="w-full bg-green-500 text-white py-4 rounded-2xl text-xl font-bold hover:bg-green-600 mb-4">
+            💰 إنهاء المبيع
+          </button>
+          <button onClick={printReceipt} className="w-full bg-blue-500 text-white py-4 rounded-2xl text-xl font-bold hover:bg-blue-600">
+            🖨️ طباعة الفاتورة
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+ReactDOM.render(<App />, document.getElementById('root'));
+</script>
+</body>
+</html>
+  `);
+});
+
+// تشغيل السيرفر
+const PORT = process.env.PORT || 3000;
+server.listen(PORT, '0.0.0.0', () => {
+  console.log('\\n🚀 النظام شغال على: http://localhost:' + PORT);
+  console.log('📱 الموبايل: http://' + (require('os').networkInterfaces().en0?.[0]?.address || '192.168.1.x') + ':' + PORT);
+  console.log('Ctrl+C للإيقاف\\n');
+});
